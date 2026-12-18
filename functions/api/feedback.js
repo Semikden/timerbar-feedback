@@ -73,7 +73,7 @@ async function sendTelegram(p, env) {
   if (!token || !chat) throw new Error('TELEGRAM_BOT_TOKEN/CHAT_ID not set');
 
   const text =
-    `🆕 Новое обращение Timer Bar\n` +
+    `Новое обращение Timer Bar\n` +
     `Тип: ${p.typeLabel || p.type}\n` +
     `Имя: ${escape(p.name)}\n` +
     `Телефон: ${escape(p.phone)}\n` +

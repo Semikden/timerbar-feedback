@@ -97,9 +97,7 @@ body {
 
 .tagline {
   color: var(--text-dim);
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
+  font-size: 15px;
   margin-top: 6px;
 }
 
@@ -149,11 +147,9 @@ body {
 }
 
 .field label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
 .field input,
@@ -272,10 +268,16 @@ body {
   margin-top: 6px;
 }
 
-.submit:hover:not(:disabled) {
-  background: var(--accent-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(26, 26, 26, 0.2);
+@media (hover: hover) and (pointer: fine) {
+  .submit:hover:not(:disabled) {
+    background: var(--accent-hover);
+    box-shadow: 0 8px 20px rgba(26, 26, 26, 0.2);
+  }
+}
+
+.submit:focus-visible {
+  outline: 3px solid var(--border-focus);
+  outline-offset: 3px;
 }
 
 .submit:active:not(:disabled) {
@@ -310,9 +312,11 @@ body {
   border: 1px solid var(--accent);
 }
 
-.submit--ghost:hover:not(:disabled) {
-  background: rgba(26, 26, 26, 0.04);
-  box-shadow: none;
+@media (hover: hover) and (pointer: fine) {
+  .submit--ghost:hover:not(:disabled) {
+    background: rgba(26, 26, 26, 0.04);
+    box-shadow: none;
+  }
 }
 
 .legal {
@@ -450,8 +454,16 @@ body {
   transition: color var(--transition);
 }
 
-.footer__phone a:hover {
-  color: var(--accent-hover);
+@media (hover: hover) and (pointer: fine) {
+  .footer__phone a:hover {
+    color: var(--accent-hover);
+  }
+}
+
+.footer__phone a:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* ================================================================
