@@ -3,49 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#F2F0EC" />
-  <meta name="description" content="Книга отзывов и предложений Timer Bar — Анапа, ул. Промышленная, 3. Помогите нам стать лучше." />
-  <meta property="og:title" content="Timer Bar — Отзывы и предложения" />
-  <meta property="og:description" content="Ваше мнение делает нас лучше. Электронная книга отзывов." />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="description" content="Книга отзывов и предложений Timer Bar — г. Анапа, ул. Промышленная, 3. Расскажите, что понравилось или что можно улучшить — каждое обращение читает владелец." />
+  <meta property="og:title" content="Отзывы и предложения — Таймер-бар" />
+  <meta property="og:description" content="Ваше мнение делает нас лучше. Расскажите, что понравилось или что можно улучшить — каждое обращение читает владелец." />
   <meta property="og:type" content="website" />
-  <title>Timer Bar — Отзывы и предложения</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Space+Grotesk:wght@400;500;600&display=swap" />
+  <title>Отзывы и предложения — Таймер-бар</title>
+  <link rel="preload" href="assets/fonts/manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" type="image/png" href="assets/logo.png" />
 </head>
 <body>
   <main class="page" id="page">
-    <header class="hero">
-      <img src="assets/logo.png" alt="Timer Bar" class="logo" width="120" height="120" />
-      <h1 class="brand">Timer Bar</h1>
-      <p class="tagline">Отзывы и предложения</p>
+    <header class="topbar">
+      <span class="brand">Timer Bar</span>
+      <a class="back-link" id="backLink" href="https://timerbar-site.pages.dev/">← Вернуться на сайт</a>
     </header>
 
-    <section class="intro">
-      <p class="lede">Ваше мнение делает нас лучше.</p>
-      <p class="hint">Расскажите, что понравилось или что можно улучшить. Каждое обращение читает владелец.</p>
-    </section>
+    <p class="eyebrow">Книга отзывов</p>
+    <h1 class="title">Отзывы и предложения</h1>
+    <p class="lead">Ваше мнение делает нас лучше. Расскажите, что понравилось или что можно улучшить — каждое обращение читает владелец.</p>
 
     <form class="card" id="feedbackForm" novalidate>
       <div class="field">
-        <label for="name">Имя</label>
+        <label class="field__label" for="name">Имя</label>
         <input
+          class="control"
           id="name"
           name="name"
           type="text"
           autocomplete="given-name"
           placeholder="Как к вам обращаться"
           required
-          maxlength="80"
+          maxlength="100"
         />
         <span class="field__error" data-error-for="name"></span>
       </div>
 
       <div class="field">
-        <label for="phone">Телефон</label>
+        <label class="field__label" for="phone">Телефон</label>
         <input
+          class="control"
           id="phone"
           name="phone"
           type="tel"
@@ -58,9 +57,9 @@
       </div>
 
       <div class="field">
-        <label for="type">Тип обращения</label>
+        <label class="field__label" for="type">Тип обращения</label>
         <div class="select-wrap">
-          <select id="type" name="type" required>
+          <select class="control select" id="type" name="type" required>
             <option value="" disabled selected>Выберите вариант</option>
             <option value="suggestion">Предложение</option>
             <option value="gratitude">Благодарность</option>
@@ -72,52 +71,63 @@
       </div>
 
       <div class="field">
-        <label for="message">Опишите ситуацию</label>
-        <textarea
-          id="message"
-          name="message"
-          rows="5"
-          placeholder="Что произошло, когда, с кем. Чем подробнее — тем быстрее разберёмся."
-          required
-          maxlength="2000"
-        ></textarea>
-        <div class="field__meta">
-          <span class="field__error" data-error-for="message"></span>
-          <span class="counter"><span id="counter">0</span> / 2000</span>
+        <label class="field__label" for="message">Опишите ситуацию</label>
+        <div class="textarea-wrap">
+          <textarea
+            class="control textarea"
+            id="message"
+            name="message"
+            rows="4"
+            placeholder="Что произошло, когда, с кем. Чем подробнее — тем быстрее разберёмся."
+            required
+            maxlength="2000"
+          ></textarea>
+          <span class="counter" id="counterWrap"><span id="counter">0</span> / 2000</span>
         </div>
+        <span class="field__error" data-error-for="message"></span>
+      </div>
+
+      <div class="consent-wrap" id="consentWrap">
+        <label class="consent">
+          <input type="checkbox" id="consent" name="consent" />
+          <span class="consent__box" aria-hidden="true"></span>
+          <span class="consent__text">Отправляя форму, вы соглашаетесь с <a href="#privacy" id="privacyLink">политикой конфиденциальности</a> и что указанные контакты будут использованы для ответа.</span>
+        </label>
+        <span class="field__error" data-error-for="consent"></span>
+      </div>
+
+      <!-- Ловушка-поле: человек его не видит и не заполняет; боты заполняют — сервер отклоняет -->
+      <div class="hp-field" aria-hidden="true">
+        <label for="website">Не заполняйте это поле</label>
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
       </div>
 
       <button type="submit" class="submit" id="submitBtn">
-        <span class="submit__label">Отправить обращение</span>
-        <span class="submit__spinner" aria-hidden="true"></span>
+        <span class="submit__label" id="submitLabel">Отправить обращение</span>
       </button>
 
-      <p class="legal">
-        Отправляя форму, вы соглашаетесь, что указанные контакты будут использованы для ответа.
-      </p>
+      <p class="form-error" id="formError" role="alert" hidden></p>
     </form>
 
-    <dialog class="modal" id="successModal" aria-labelledby="modalTitle">
-      <div class="modal__dialog">
-        <div class="modal__icon" aria-hidden="true">
-          <svg viewBox="0 0 52 52" width="64" height="64">
-            <circle cx="26" cy="26" r="24" fill="none" stroke="#2E7D4F" stroke-width="2"/>
-            <path fill="none" stroke="#2E7D4F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M14 27 L23 36 L38 18"/>
-          </svg>
-        </div>
-        <h2 id="modalTitle">Спасибо!</h2>
-        <p>Ваше обращение принято.</p>
-        <p class="modal__sub">Мы свяжемся с вами при необходимости.</p>
-        <button type="button" class="submit" id="modalCloseBtn">Закрыть</button>
-      </div>
-    </dialog>
-
     <footer class="footer">
-      <p class="footer__addr">ул. Промышленная, 3 · Анапа</p>
-      <p class="footer__hours">Пн–Чт 11:00–00:00 · Пт–Сб 11:00–01:00</p>
-      <p class="footer__phone"><a href="tel:+791****0101">+7 918 499-01-01</a></p>
+      <p class="footer__addr">г. Анапа, ул. Промышленная, 3</p>
+      <p class="footer__hours">Пн–Чт 12:00–00:00 · Пт–Сб 12:00–02:00 · Вс 12:00–00:00</p>
+      <p class="footer__phone"><a href="tel:+78613339999">+7 (86133) 3-99-99</a></p>
     </footer>
   </main>
+
+  <dialog class="modal" id="successModal" aria-labelledby="modalTitle">
+    <div class="modal__dialog">
+      <h2 id="modalTitle">Спасибо!</h2>
+      <p>Ваше обращение принято. Мы свяжемся с вами при необходимости.</p>
+      <button type="button" class="submit modal__close" id="modalCloseBtn">Закрыть</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <p class="toast__text" id="toastText"></p>
+    <button class="toast__close" id="toastClose" type="button" aria-label="Скрыть уведомление">×</button>
+  </div>
 
   <script src="script.js"></script>
 </body>
