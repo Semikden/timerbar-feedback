@@ -2,216 +2,251 @@
 
 Веб-страница «Книга отзывов и предложений» для гостей **Timer Bar**
 (Анапа, ул. Промышленная, 3). Гость сканирует QR → оставляет обращение →
-сообщение мгновенно приходит владельцу в Telegram / на Email / в Google
-Sheets (на выбор).
+оно сохраняется в базу D1 (`timerbar-db`, таблица `feedback`) и, если
+настроен канал, мгновенно уходит владельцу (Telegram / MAX / Email / Webhook).
 
-## Демо
-
-Страница: одна форма на тёмном фоне с золотым акцентом, адаптивная
-(мобильный / планшет / десктоп).
-
-![макет для печати](qr/print-A5.png)
+**Состояние.** Готова серверная часть: приём обращений `/api/feedback`,
+проверки, защита от спама, сохранение в D1, отправка в канал, миграция базы.
+**Клиентская часть (форма и страница книги) будет обновлена по макету
+Дизайнера** — сейчас в `index.html` / `script.js` / `style.css` лежит старая
+страница, её не трогаем до макета.
 
 ## Структура проекта
 
 ```
 timerbar-feedback/
-├── index.html              ← страница с формой
-├── style.css               ← стили (тёмная тема + золотой)
-├── script.js               ← валидация + отправка
-├── config.example.json     ← шаблон конфигурации (без секретов)
+├── index.html                    ← страница с формой (старая, ждёт макет Дизайнера)
+├── style.css                     ← стили (старая тёмная тема)
+├── script.js                     ← клиентская логика формы (старая, ждёт макет)
+├── config.example.json           ← шаблон клиентской настройки (только endpoint)
+├── wrangler.toml                 ← настройки Cloudflare Pages + привязка D1
+├── migrations/
+│   └── 0001_feedback.sql         ← таблица feedback и индексы
 ├── functions/
 │   └── api/
-│       └── feedback.js     ← Cloudflare Pages Function
+│       ├── feedback.js           ← Pages Function: POST /api/feedback
+│       └── [[path]].js           ← любой другой путь под /api/ → 404 JSON
 ├── assets/
-│   └── logo.png            ← логотип Timer Bar
-├── qr/
-│   ├── qr.png              ← QR для цифровых каналов
-│   ├── qr-styled.png       ← стилизованный (золотой)
-│   ├── qr.svg              ← векторный
-│   ├── qr-path.svg         ← минималистичный path-SVG
-│   ├── print-A5.png        ← макет для печати A5 (148×210 мм)
-│   ├── print-A5.svg        ← макет A5 в SVG
-│   ├── print-A6.png        ← макет для печати A6 (105×148 мм)
-│   └── print-A6.svg        ← макет A6 в SVG
+│   └── logo.png                  ← логотип Timer Bar
+├── qr/                           ← QR-коды и макеты для печати (A5/A6)
 └── README.md
 ```
 
-## Быстрый старт
+## API `POST /api/feedback`
 
-### Локальный запуск (без backend)
+Принимает JSON (UTF-8), максимум **10 КБ**. Только с того же адреса, что и
+страница: если заголовок `Origin` есть и не совпадает с хостом запроса —
+ответ `403 forbidden_origin` (заголовка `Access-Control-Allow-Origin: *` нет).
+Другие методы — `405 method_not_allowed`, `OPTIONS` с того же адреса — `204`.
+
+### Поля запроса
+
+| Поле | Обязательное | Правила |
+| --- | --- | --- |
+| `name` | да | 2–100 символов |
+| `phone` | да | российский или международный номер; цифры нормализуются (10–15 цифр), в базу пишется `+7…` / `+…` |
+| `type` | да | `complaint` (жалоба), `suggestion` (предложение), `gratitude` (благодарность), `review` (отзыв) |
+| `typeLabel` | нет | подпись типа; если не передана — подставляется русская |
+| `message` | да | 10–5000 символов |
+| `consent` | да | согласие на обработку данных, строго `true` |
+| `createdAt` | нет | время на клиенте (ISO), совместимость со старой формой; в базу пишется серверное время |
+| `source` | нет | объект `{url, referrer, ua, lang}`, сохраняется в `feedback.source` как JSON |
+| `website` | нет | ловушка-приманка: если заполнена — спам |
+| `formStartedAt` | нет | метка времени открытия формы (мс); если число и прошло меньше 3 секунд — спам |
+| `turnstileToken` | нет | токен Cloudflare Turnstile (проверяется только если задан `TURNSTILE_SECRET`) |
+
+### Ответы
+
+| Код | Тело | Когда |
+| --- | --- | --- |
+| `200` | `{ "ok": true, "status": "accepted", "message": "Спасибо! Обращение принято." }` | обращение сохранено (даже если канал не настроен или ответил ошибкой) |
+| `400` | `{ "ok": false, "error": "validation", "details": { "name": "…", "consent": "…" } }` | поля не прошли проверку; `details` — понятные сообщения по полям |
+| `400` | `{ "ok": false, "error": "spam_detected", … }` | сработала ловушка-поле или ловушка времени; запись сохраняется со статусом `spam` |
+| `400` | `{ "ok": false, "error": "turnstile_failed", … }` | не пройдена проверка Turnstile |
+| `400` | `{ "ok": false, "error": "invalid_json", … }` | тело не JSON или не объект |
+| `403` | `{ "ok": false, "error": "forbidden_origin", … }` | чужой `Origin` |
+| `405` | `{ "ok": false, "error": "method_not_allowed", … }` | не POST и не OPTIONS |
+| `404` | `{ "ok": false, "error": "not_found", … }` | такого пути под `/api/` нет |
+| `413` | `{ "ok": false, "error": "payload_too_large", … }` | тело больше 10 КБ |
+| `429` | `{ "ok": false, "error": "rate_limited", … }` | больше 10 обращений за 10 минут с одного IP |
+| `500` | `{ "ok": false, "error": "server_error", … }` | база недоступна или запись не удалась (подробности — только в логах) |
+
+### Защита от спама
+
+- **Ловушка-поле `website`**: непустая → `400 spam_detected`, строка в базе со статусом `spam`.
+- **Ловушка времени `formStartedAt`**: передано число и с открытия формы прошло меньше 3000 мс → `400 spam_detected`, строка `spam`.
+- **Частота**: не больше 10 принятых обращений за 10 минут с одного IP. IP хранится только как SHA-256-хэш с солью (`IP_HASH_SALT`, иначе `SESSION_SECRET`), сам IP не сохраняется и не логируется. Спам-строки в лимит не входят. Превышение → `429 rate_limited`.
+- **Cloudflare Turnstile** (по желанию): если задан `TURNSTILE_SECRET`, обязателен токен `turnstileToken`; если секрет не задан — проверка пропускается.
+
+## База данных: таблица `feedback`
+
+База D1 `timerbar-db` (создана в Cloudflare, привязка в `wrangler.toml`:
+`binding = "DB"`, `database_id = "ec41c1b7-3d7b-400c-a4cf-233eb0642da8"`).
+Это та же база, что у нового сайта; таблица книги отзывов — `feedback`.
+
+| Колонка | Тип | Что |
+| --- | --- | --- |
+| `id` | INTEGER, авто | номер обращения |
+| `created_at` | TEXT | когда принято (ISO, UTC) |
+| `type` | TEXT | `complaint` / `suggestion` / `gratitude` / `review` |
+| `name`, `phone`, `message` | TEXT | обращение |
+| `consent` | INTEGER | 1 — согласие получено |
+| `source` | TEXT | JSON `{url, referrer, ua, lang}` |
+| `status` | TEXT | `pending` — ждёт отправки, `sent` — отправлено, `failed` — канал ответил ошибкой, `spam` — спам |
+| `channel` | TEXT | `none` / `email` / `max` / `telegram` / `webhook` |
+| `sent_at` | TEXT | когда отправлено (ISO) |
+| `error` | TEXT | короткая причина: `channel_not_configured`, `webhook_http_500` и т. п. |
+| `ip_hash` | TEXT | SHA-256-хэш IP с солью (для лимита частоты) |
+
+Индексы: `idx_feedback_ip_created (ip_hash, created_at)` — для лимита частоты,
+`idx_feedback_created (created_at)` — для просмотра в админке.
+
+### Миграция
 
 ```bash
-# 1. Скачайте файлы
-git clone https://github.com/Semikden/timerbar-feedback.git
-cd timerbar-feedback
+# Локально (для wrangler pages dev; база в отдельной папке, чтобы не попала в репозиторий)
+wrangler d1 execute timerbar-db --local --file=migrations/0001_feedback.sql --persist-to .wrangler/state
 
-# 2. Откройте index.html в браузере
-open index.html  # macOS
-xdg-open index.html  # Linux
-start index.html  # Windows
+# Удалённо (перед первой выкладкой с сохранением в базу)
+wrangler d1 execute timerbar-db --file=migrations/0001_feedback.sql --remote
 ```
 
-Без настроенного `endpoint` форма покажет пользователю почтовый клиент
-с заполненным письмом (`mailto:` fallback). Это работает «из коробки».
+## Каналы уведомлений и переменные окружения
 
-### Прод-деплой через Cloudflare Pages
+Все настройки — в Cloudflare Dashboard → Workers & Pages → `timerbar-feedback`
+→ Settings → Variables and Secrets (или `wrangler pages secret put ИМЯ`).
+В репозитории секретов нет.
+
+| Переменная | Секрет | Обязательна | Что |
+| --- | --- | --- | --- |
+| `CHANNEL` | нет | нет | `none` (по умолчанию) / `email` / `max` / `telegram` / `webhook` |
+| `DB` | — | привязка | привязка D1 из `wrangler.toml` |
+| `RESEND_API_KEY` | да | для `email` | ключ Resend |
+| `EMAIL_TO` | нет | для `email` | кому слать (можно несколько через запятую) |
+| `EMAIL_FROM` | нет | нет | отправитель; по умолчанию `onboarding@resend.dev` |
+| `MAX_BOT_TOKEN` | да | для `max` | токен бота MAX |
+| `MAX_CHAT_ID` | нет | для `max` | чат получателя в MAX |
+| `TELEGRAM_BOT_TOKEN` | да | для `telegram` | токен бота Telegram (@BotFather) |
+| `TELEGRAM_CHAT_ID` | нет | для `telegram` | чат получателя в Telegram |
+| `WEBHOOK_URL` | да | для `webhook` | адрес, куда POST JSON |
+| `TURNSTILE_SECRET` | да | нет | ключ Cloudflare Turnstile; без него проверка не делается |
+| `IP_HASH_SALT` | да | нет | соль для хэша IP; если не задана — берётся `SESSION_SECRET`, иначе постоянная строка |
+| `SESSION_SECRET` | да | нет | запасная соль для хэша IP |
+
+Поведение:
+
+- `CHANNEL=none` — обращения только копятся в D1 со статусом `pending`, гость получает `200 accepted`.
+- Канал выбран, но его переменные не заданы — обращение сохранено, `status = pending`, `error = channel_not_configured`, гость получает `200 accepted`.
+- Канал ответил ошибкой (или не ответил за 8 секунд) — `status = failed`, `error` с короткой причиной (`telegram_http_500`, `email_http_403`, `webhook_timeout`…), гость всё равно получает `200 accepted`.
+- Успешная отправка — `status = sent`, `sent_at` заполнено, `error` пусто.
+
+Текст уведомления: тип (русская подпись), имя, телефон, сообщение, дата и время
+по Москве, ссылка-источник и откуда пришёл гость. Webhook получает JSON
+`{ event: "feedback.created", text, feedback: { id, created_at, type, typeLabel, name, phone, message, consent, source } }`.
+
+Логи приложения не содержат персональных данных: только `id`, статус, канал и
+первые 12 символов хэша IP.
+
+## Проверить локально
+
+Нужен `wrangler` (Node.js). Из папки `timerbar-feedback`:
 
 ```bash
-# Установить wrangler
-npm i -g wrangler
-wrangler login
+# 1. Применить миграцию в локальную базу
+wrangler d1 execute timerbar-db --local --file=migrations/0001_feedback.sql --persist-to .scratch/d1
 
-# Деплой
-wrangler pages deploy . --project-name=timerbar-feedback
+# 2. Поднять страницу с функцией и локальной базой
+wrangler pages dev . --d1 DB --persist-to .scratch/d1 --port 8788
 
-# В Dashboard → Pages → timerbar-feedback → Settings → Variables:
-#   CHANNEL=telegram
-#   TELEGRAM_BOT_TOKEN=...
-#   TELEGRAM_CHAT_ID=...
+# 3. Проверить запрос (должен вернуть 200 accepted)
+curl -i -X POST http://localhost:8788/api/feedback \
+  -H "Content-Type: application/json" \
+  -H "Origin: http://localhost:8788" \
+  -d '{"name":"Иван","phone":"+7 918 499-01-01","type":"review","message":"Всё очень понравилось, спасибо!","consent":true,"source":{"url":"http://localhost:8788/"}}'
+
+# 4. Посмотреть, что легло в базу
+wrangler d1 execute timerbar-db --local --persist-to .scratch/d1 \
+  --command "SELECT id, created_at, type, name, status, channel, error, substr(ip_hash,1,12) AS ip FROM feedback ORDER BY id DESC"
 ```
 
-## Подключение каналов
+Для проверки канала можно подставить `CHANNEL=webhook` и `WEBHOOK_URL` на
+локальный приёмник (например, `http://127.0.0.1:8789/hook`) в `.dev.vars`
+(файл в `.gitignore`, в git не коммитить).
 
-### 1. Telegram (рекомендуется — мгновенные пуши)
+## Выложить
 
-1. В Telegram → `@BotFather` → `/newbot` → получите `TELEGRAM_BOT_TOKEN`
-2. Узнайте свой `TELEGRAM_CHAT_ID`:
-   - Напишите боту любое сообщение
-   - Откройте `https://api.telegram.org/bot<TOKEN>/getUpdates`
-   - Найдите `chat.id` в JSON
-3. В Cloudflare Pages → Settings → Variables:
-   ```
-   CHANNEL=telegram
-   TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
-   TELEGRAM_CHAT_ID=987654321
-   ```
+Проект Cloudflare Pages `timerbar-feedback` уже создан, адрес
+`timerbar-feedback.pages.dev` пока не работает — его открывает выкладка.
 
-После отправки формы владелец получит в Telegram:
+```bash
+# 1. Миграция в удалённой базе (один раз, перед первой выкладкой)
+wrangler d1 execute timerbar-db --file=migrations/0001_feedback.sql --remote
 
-```
-🆕 Новое обращение Timer Bar
-Тип: Жалоба
-Имя: Иван
-Контакт: +7 999 000-00-00
-Когда: 14.09.2026, 19:43
+# 2. Секреты и переменные (пример для Telegram; значения — настоящие)
+wrangler pages secret put TELEGRAM_BOT_TOKEN --project-name timerbar-feedback
+wrangler pages secret put TELEGRAM_CHAT_ID --project-name timerbar-feedback
+wrangler pages secret put IP_HASH_SALT --project-name timerbar-feedback
+# CHANNEL=telegram — обычная переменная в Dashboard (или через Dashboard → Variables)
 
-Официант не принёс счёт 15 минут...
+# 3. Выкладка
+wrangler pages deploy . --project-name timerbar-feedback --branch main
 ```
 
-### 2. Email (через Resend)
+Пока `CHANNEL` не задан (или `none`), обращения просто копятся в D1 — сайт
+можно выкладывать и до подключения каналов.
 
-1. Зарегистрируйтесь на [resend.com](https://resend.com)
-2. Получите API Key
-3. В Variables:
-   ```
-   CHANNEL=email
-   RESEND_API_KEY=re_...
-   EMAIL_FROM=Timer Bar Feedback <noreply@timerbar.ru>
-   EMAIL_TO=owner@timerbar.ru
-   ```
+## Как подключить каналы
 
-### 3. Google Sheets (требует настройки)
+### Telegram
 
-Google Sheets сложнее — нужен Service Account. См.
-[Deployment.md в Obsidian](../10%20Projects%20(Проекты)/TimerBar-Electronic-Feedback/Deployment.md).
+1. `@BotFather` → `/newbot` → токен `TELEGRAM_BOT_TOKEN`.
+2. Напишите боту сообщение, откройте `https://api.telegram.org/bot<TOKEN>/getUpdates` и возьмите `chat.id` — это `TELEGRAM_CHAT_ID`.
+3. `CHANNEL=telegram`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
 
-Краткий путь:
-1. Google Cloud Console → IAM & Admin → Service Accounts → Create
-2. Дайте роль `Editor` (или создайте custom role с правами Sheets API)
-3. Создайте JSON-ключ
-4. Скопируйте содержимое JSON в `GOOGLE_CREDENTIALS_JSON`
-5. Создайте таблицу, расшарьте на email сервис-аккаунта
-6. Variables:
-   ```
-   CHANNEL=sheets
-   GOOGLE_CREDENTIALS_JSON={"type":"service_account",...}
-   SHEET_ID=1abc...
-   SHEET_NAME=Feedback
-   ```
+### MAX
 
-### 4. Webhook (n8n / Make / Zapier / Slack / Discord)
+1. Токен бота и ID чата — `MAX_BOT_TOKEN` и `MAX_CHAT_ID`.
+2. `CHANNEL=max`. Запрос идёт на `https://botapi.max.ru/messages` (как на новом сайте); на живом токене ещё не проверялось.
+
+### Email (Resend)
+
+1. Ключ на [resend.com](https://resend.com) — `RESEND_API_KEY`.
+2. `EMAIL_TO` — кому слать, `EMAIL_FROM` — отправитель (по умолчанию `onboarding@resend.dev`; свой домен — после его подтверждения в Resend).
+3. `CHANNEL=email`.
+
+### Webhook
 
 ```bash
 CHANNEL=webhook
 WEBHOOK_URL=https://your-n8n.com/webhook/...
 ```
 
-Function проксирует весь payload как POST JSON на ваш URL.
+Function отправляет POST JSON на указанный адрес.
 
-## Как заменить логотип
+## Страница, логотип, цвета и QR
 
-Замените `assets/logo.png` на свой файл (PNG/JPG, рекомендую квадрат,
-≥ 300×300). Сохраните имя файла — `index.html` ссылается именно на
-`assets/logo.png`. Если нужно другое имя/путь — поправьте строку:
+- **Страница книги** (`index.html`, `style.css`, `script.js`) сейчас старая
+  (тёмная тема, «демо-режим» без отправки). Её обновление — по макету
+  Дизайнера; сервер `/api/feedback` уже готов и совместим со старым форматом
+  запроса (нужно добавить `consent` и, по желанию, `website`, `formStartedAt`).
+- **Логотип**: `assets/logo.png` (квадрат ≥ 300×300).
+- **QR-коды и макеты для печати**: папка `qr/` (A5, A6, PNG/SVG).
+  Текущий адрес в QR: `https://timerbar-feedback.pages.dev` — после выкладки
+  его стоит проверить и при смене адреса перегенерировать QR.
 
-```html
-<img src="assets/logo.png" alt="Timer Bar" class="logo" />
-```
+## Чек-лист запуска
 
-## Как поменять цвета
-
-Все цвета живут в начале `style.css` в блоке `:root`:
-
-```css
-:root {
-  --bg: #0A0A0A;        /* основной фон */
-  --bg-card: #161616;   /* фон карточек */
-  --bg-input: #1F1F1F;  /* фон полей ввода */
-  --accent: #D4A24C;    /* золотой акцент */
-  --text: #F5F1E8;      /* основной текст */
-  /* ... */
-}
-```
-
-Поменяйте значения — и весь интерфейс перекрасится. После замены
-перегенерируйте QR-макеты (см. ниже) для соответствия новым цветам.
-
-## Перегенерация QR-кода
-
-QR хранится в `qr/` в нескольких форматах. Если изменился URL или
-дизайн — перегенерируйте:
-
-```bash
-# Нужен Python 3 + qrcode + Pillow
-pip install "qrcode[pil]"
-
-# Запуск генератора (скрипт в Obsidian: /root/Obsidian/...)
-# Или используйте любой онлайн-генератор + замените файлы
-```
-
-После перегенерации:
-- `qr/qr.png` — основной QR для экрана
-- `qr/print-A5.png`, `qr/print-A6.png` — макеты для типографии
-- `qr/print-A5.svg`, `qr/print-A6.svg` — векторные для любого размера
-
-**Текущий URL в QR:** `https://timerbar-feedback.pages.dev` (замените
-после настройки custom domain).
-
-## Чек-лист запуска в заведении
-
-- [ ] Залить код на GitHub (уже сделано)
-- [ ] Задеплоить на Cloudflare Pages
-- [ ] Настроить Variables (Telegram / Email / Webhook)
-- [ ] Протестировать форму (отправить тестовое обращение)
-- [ ] Распечатать макет A5 или A6 на плотной бумаге
-- [ ] Поставить наклейку на входе / на столах / на чеках
-- [ ] Убедиться что QR сканируется с расстояния 30–50 см
-- [ ] Опционально: добавить на сайт timerbar.ru ссылку на страницу
-
-## Документация для владельца
-
-Полная документация проекта (включая research, design-specs,
-deployment) лежит в Obsidian:
-`Projects → TimerBar-Electronic-Feedback/`.
+- [x] Серверная часть: `/api/feedback`, проверки, антиспам, D1, каналы
+- [x] Миграция `migrations/0001_feedback.sql`
+- [x] `wrangler.toml` с привязкой D1
+- [ ] Применить миграцию в удалённой базе (`--remote`)
+- [ ] Выложить проект `timerbar-feedback` в Cloudflare Pages
+- [ ] Выбрать канал и задать его переменные/секреты
+- [ ] Обновить страницу и форму по макету Дизайнера
+- [ ] Проверить отправку с телефона по QR и распечатать наклейки A5/A6
+- [ ] Ссылка на книгу отзывов в новом сайте и раздел «Отзывы» в админке
 
 ## Лицензия
 
 Проект сделан для Timer Bar (Анапа). Свободное использование при
 сохранении атрибуции.
-
----
-
-**Контакты для связи:** GitHub Issues в этом репозитории.
-**Логотип:** скачан с Яндекс Карт (ID `7379963`).
-**Автор:** Gera (Hermes Agent) — автономная разработка по заказу Дениса Semikden.

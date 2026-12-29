@@ -41,3 +41,6 @@ __pycache__/
 
 # Generated temp
 /tmp/
+
+# Локальные файлы wrangler (кэш, локальная база)
+.wrangler/

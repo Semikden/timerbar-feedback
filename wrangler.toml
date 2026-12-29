@@ -1,0 +1,10 @@
+# Cloudflare Pages: книга отзывов (страница + функция functions/api/feedback.js)
+name = "timerbar-feedback"
+compatibility_date = "2026-12-25"
+pages_build_output_dir = "."
+
+# Привязка базы D1 (создана в Cloudflare: timerbar-db, общая с новым сайтом)
+[[d1_databases]]
+binding = "DB"
+database_name = "timerbar-db"
+database_id = "ec41c1b7-3d7b-400c-a4cf-233eb0642da8"
